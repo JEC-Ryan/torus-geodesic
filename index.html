@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>甜甜圈面（環面）測地線互動模擬器</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f59e0b;
+      --danger: #fb7185;
+      --success: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #canvas-wrap {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      background: radial-gradient(circle at 50% 45%, #1e293b 0%, #090d16 100%);
+    }
+
+    #canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      pointer-events: none;
+      max-width: 340px;
+    }
+
+    .hud-top-left h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .hud-top-left p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .hud-bottom-left {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .line-sample {
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    #sidebar {
+      width: 340px;
+      background: var(--panel);
+      border-left: 1px solid var(--panel-border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 6px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .control-header label {
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .num-input {
+      width: 74px;
+      background: #0f172a;
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 3px 6px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.primary:hover {
+      background: #7dd3fc;
+      color: #0f172a;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stats-card {
+      background: #0f172a;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-label {
+      color: var(--muted);
+    }
+
+    .stat-val {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-outer {
+      background: rgba(56, 189, 248, 0.16);
+      color: #38bdf8;
+    }
+
+    .badge-crit {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+    }
+
+    .badge-inner {
+      background: rgba(52, 211, 153, 0.16);
+      color: #34d399;
+    }
+
+    @media (max-width: 820px) {
+      body {
+        flex-direction: column;
+      }
+      #canvas-wrap {
+        height: 55vh;
+      }
+      #sidebar {
+        width: 100%;
+        height: 45vh;
+        border-left: none;
+        border-top: 1px solid var(--panel-border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap">
+    <canvas id="scene"></canvas>
+
+    <div class="hud-top-left">
+      <h1>環面（甜甜圈面）測地線模擬</h1>
+      <p>左鍵／單指拖曳旋轉視角 ・ 滾輪縮放 ・ 右鍵平移</p>
+    </div>
+
+    <div class="hud-bottom-left">
+      <div class="legend-item">
+        <span class="dot" style="background:#fb7185;"></span>
+        <span>固定起點（最外圈）</span>
+      </div>
+      <div class="legend-item">
+        <span class="line-sample" style="background: repeating-linear-gradient(90deg, #94a3b8 0 4px, transparent 4px 8px);"></span>
+        <span>最外圈緯線（參考基準）</span>
+      </div>
+      <div class="legend-item">
+        <span class="line-sample" style="background: linear-gradient(90deg, #f59e0b, #38bdf8);"></span>
+        <span>測地線（實線正面／虛線背面）</span>
+      </div>
+    </div>
+  </div>
+
+  <aside id="sidebar">
+    <div>
+      <div class="section-title">幾何尺寸參數</div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="majorR">[1] 旋轉圓心半徑 R</label>
+          <input type="number" id="majorRNum" class="num-input" min="1.5" max="5.0" step="0.1" value="3.0" />
+        </div>
+        <input type="range" id="majorR" min="1.5" max="5.0" step="0.1" value="3.0" />
+        <div class="hint">環面中心軸到管截面圓心的距離</div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="minorR">[2] 管徑 r</label>
+          <input type="number" id="minorRNum" class="num-input" min="0.2" max="2.5" step="0.05" value="1.1" />
+        </div>
+        <input type="range" id="minorR" min="0.2" max="2.5" step="0.05" value="1.1" />
+        <div class="hint">甜甜圈圓管的截面半徑（自動限制 r &lt; R）</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">測地線初始條件與長度</div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="angleDeg">[3] 與緯線夾角 α (°)</label>
+          <input type="number" id="angleDegNum" class="num-input" min="-90" max="90" step="0.5" value="32" />
+        </div>
+        <input type="range" id="angleDeg" min="-90" max="90" step="0.5" value="32" />
+        <div class="preset-row">
+          <button type="button" id="presetZero">0° 緯線</button>
+          <button type="button" id="presetCrit">臨界角</button>
+          <button type="button" id="preset45">45°</button>
+          <button type="button" id="preset90">90° 經線</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="arcLen">[4] 測地線長度 L</label>
+          <input type="number" id="arcLenNum" class="num-input" min="0" max="80" step="0.2" value="24" />
+        </div>
+        <input type="range" id="arcLen" min="0" max="80" step="0.2" value="24" />
+        <div class="btn-row" style="margin-top:6px;">
+          <button type="button" id="togglePlay" class="primary">播放生長動畫</button>
+          <button type="button" id="resetView">重設 3D 視角</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">微分幾何即時分析</div>
+      <div class="stats-card">
+        <div class="stat-row">
+          <span class="stat-label">軌道型態</span>
+          <span id="orbitType" class="badge badge-outer">外圈振盪束縛態</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">克萊羅常數 C = (R+r)cosα</span>
+          <span id="clairautVal" class="stat-val">3.477</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">穿越內孔臨界角 α_crit</span>
+          <span id="critAngleVal" class="stat-val">62.39°</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">最小旋轉半徑 ρ_min</span>
+          <span id="minRhoVal" class="stat-val">3.477（內緣為 1.900）</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">顯示選項</div>
+      <div class="btn-row">
+        <button type="button" id="toggleGrid">隱藏緯經網格</button>
+        <button type="button" id="toggleColor">色彩：弧長漸層</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const wrap = document.getElementById("canvas-wrap");
+
+    const state = {
+      R: 3.0,
+      r: 1.1,
+      alphaDeg: 32.0,
+      L: 24.0,
+      playing: false,
+      showGrid: true,
+      gradientColor: true,
+      yaw: 0.55,
+      pitch: 0.48,
+      zoom: 1.0,
+      panX: 0,
+      panY: 0
+    };
+
+    const els = {
+      majorR: document.getElementById("majorR"),
+      majorRNum: document.getElementById("majorRNum"),
+      minorR: document.getElementById("minorR"),
+      minorRNum: document.getElementById("minorRNum"),
+      angleDeg: document.getElementById("angleDeg"),
+      angleDegNum: document.getElementById("angleDegNum"),
+      arcLen: document.getElementById("arcLen"),
+      arcLenNum: document.getElementById("arcLenNum"),
+      togglePlay: document.getElementById("togglePlay"),
+      resetView: document.getElementById("resetView"),
+      toggleGrid: document.getElementById("toggleGrid"),
+      toggleColor: document.getElementById("toggleColor"),
+      orbitType: document.getElementById("orbitType"),
+      clairautVal: document.getElementById("clairautVal"),
+      critAngleVal: document.getElementById("critAngleVal"),
+      minRhoVal: document.getElementById("minRhoVal")
+    };
+
+    function getCriticalAngleDeg(R, r) {
+      const ratio = Math.max(-1, Math.min(1, (R - r) / (R + r)));
+      return (Math.acos(ratio) * 180) / Math.PI;
+    }
+
+    function syncInputs() {
+      const maxR = Math.max(0.25, +(state.R - 0.15).toFixed(2));
+      els.minorR.max = maxR;
+      els.minorRNum.max = maxR;
+      if (state.r > maxR) {
+        state.r = maxR;
+      }
+
+      els.majorR.value = state.R;
+      els.majorRNum.value = state.R.toFixed(2);
+      els.minorR.value = state.r;
+      els.minorRNum.value = state.r.toFixed(2);
+      els.angleDeg.value = state.alphaDeg;
+      els.angleDegNum.value = state.alphaDeg.toFixed(1);
+      els.arcLen.value = state.L;
+      els.arcLenNum.value = state.L.toFixed(1);
+
+      updateDiagnostics();
+    }
+
+    function updateDiagnostics() {
+      const { R, r, alphaDeg } = state;
+      const alphaRad = (alphaDeg * Math.PI) / 180;
+      const C = (R + r) * Math.cos(alphaRad);
+      const critDeg = getCriticalAngleDeg(R, r);
+      const innerR = R - r;
+      const absAlpha = Math.abs(alphaDeg);
+
+      els.clairautVal.textContent = C.toFixed(3);
+      els.critAngleVal.textContent = critDeg.toFixed(2) + "°";
+
+      if (absAlpha < 1e-3) {
+        els.orbitType.textContent = "外赤道閉合測地線";
+        els.orbitType.className = "badge badge-outer";
+        els.minRhoVal.textContent = `${(R + r).toFixed(3)}（恆定外圈）`;
+      } else if (Math.abs(absAlpha - 90) < 1e-3) {
+        els.orbitType.textContent = "經線閉合測地線";
+        els.orbitType.className = "badge badge-inner";
+        els.minRhoVal.textContent = `${innerR.toFixed(3)}（垂直繞管）`;
+      } else if (Math.abs(absAlpha - critDeg) < 0.15) {
+        els.orbitType.textContent = "臨界漸近內赤道";
+        els.orbitType.className = "badge badge-crit";
+        els.minRhoVal.textContent = `→ ${innerR.toFixed(3)}（漸近線）`;
+      } else if (absAlpha < critDeg) {
+        els.orbitType.textContent = "外圈振盪束縛態";
+        els.orbitType.className = "badge badge-outer";
+        els.minRhoVal.textContent = `${C.toFixed(3)}（內緣為 ${innerR.toFixed(3)}）`;
+      } else {
+        els.orbitType.textContent = "穿越內孔環繞態";
+        els.orbitType.className = "badge badge-inner";
+        els.minRhoVal.textContent = `${innerR.toFixed(3)}（可通過內孔）`;
+      }
+    }
+
+    function bindPair(rangeEl, numEl, key, minVal, maxVal) {
+      rangeEl.addEventListener("input", () => {
+        state[key] = parseFloat(rangeEl.value);
+        syncInputs();
+      });
+      numEl.addEventListener("change", () => {
+        let v = parseFloat(numEl.value);
+        if (isNaN(v)) v = state[key];
+        v = Math.max(minVal, Math.min(maxVal, v));
+        state[key] = v;
+        syncInputs();
+      });
+    }
+
+    bindPair(els.majorR, els.majorRNum, "R", 1.5, 5.0);
+    bindPair(els.minorR, els.minorRNum, "r", 0.2, 4.8);
+    bindPair(els.angleDeg, els.angleDegNum, "alphaDeg", -90, 90);
+    bindPair(els.arcLen, els.arcLenNum, "L", 0, 80);
+
+    document.getElementById("presetZero").addEventListener("click", () => {
+      state.alphaDeg = 0;
+      syncInputs();
+    });
+    document.getElementById("presetCrit").addEventListener("click", () => {
+      state.alphaDeg = +getCriticalAngleDeg(state.R, state.r).toFixed(2);
+      syncInputs();
+    });
+    document.getElementById("preset45").addEventListener("click", () => {
+      state.alphaDeg = 45;
+      syncInputs();
+    });
+    document.getElementById("preset90").addEventListener("click", () => {
+      state.alphaDeg = 90;
+      syncInputs();
+    });
+
+    els.togglePlay.addEventListener("click", () => {
+      state.playing = !state.playing;
+      if (state.playing && state.L >= 79.8) {
+        state.L = 0;
+      }
+      els.togglePlay.textContent = state.playing ? "暫停動畫" : "播放生長動畫";
+    });
+
+    els.resetView.addEventListener("click", () => {
+      state.yaw = 0.55;
+      state.pitch = 0.48;
+      state.zoom = 1.0;
+      state.panX = 0;
+      state.panY = 0;
+    });
+
+    els.toggleGrid.addEventListener("click", () => {
+      state.showGrid = !state.showGrid;
+      els.toggleGrid.textContent = state.showGrid ? "隱藏緯經網格" : "顯示緯經網格";
+    });
+
+    els.toggleColor.addEventListener("click", () => {
+      state.gradientColor = !state.gradientColor;
+      els.toggleColor.textContent = state.gradientColor ? "色彩：弧長漸層" : "色彩：單色高亮";
+    });
+
+    // 滑鼠與觸控視角互動（滑鼠往哪邊拖曳，鏡頭前的曲面就往哪邊轉動）
+    let dragging = false;
+    let dragMode = "rotate";
+    let lastX = 0;
+    let lastY = 0;
+
+    wrap.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    wrap.addEventListener("mousedown", (e) => {
+      dragging = true;
+      dragMode = e.button === 2 || e.shiftKey ? "pan" : "rotate";
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener("mouseup", () => {
+      dragging = false;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      if (dragMode === "rotate") {
+        state.yaw += dx * 0.0075;
+        state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch + dy * 0.0075));
+      } else {
+        state.panX += dx;
+        state.panY += dy;
+      }
+    });
+
+    wrap.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        dragging = true;
+        dragMode = "rotate";
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    wrap.addEventListener("touchmove", (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - lastX;
+      const dy = e.touches[0].clientY - lastY;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+      state.yaw += dx * 0.0075;
+      state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch + dy * 0.0075));
+    }, { passive: true });
+
+    wrap.addEventListener("touchend", () => {
+      dragging = false;
+    });
+
+    wrap.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.92 : 1.08;
+      state.zoom = Math.max(0.35, Math.min(3.5, state.zoom * factor));
+    }, { passive: false });
+
+    // 四階 Runge-Kutta (RK4) 積分環面測地線微分方程
+    function computeGeodesic(R, r, alphaDeg, length) {
+      const alpha = (alphaDeg * Math.PI) / 180;
+      const C = (R + r) * Math.cos(alpha);
+
+      let u = 0;
+      let v = 0;
+      let w = Math.sin(alpha) / r;
+
+      const points = [];
+      const ds = 0.012;
+      const steps = Math.floor(length / ds);
+      const rem = length - steps * ds;
+
+      function deriv(vVal, wVal) {
+        const rho = R + r * Math.cos(vVal);
+        const du = C / (rho * rho);
+        const dv = wVal;
+        const dw = -(C * C * Math.sin(vVal)) / (r * rho * rho * rho);
+        return [du, dv, dw];
+      }
+
+      function pushPoint(uVal, vVal, sVal) {
+        const rho = R + r * Math.cos(vVal);
+        const x = rho * Math.cos(uVal);
+        const y = r * Math.sin(vVal);
+        const z = rho * Math.sin(uVal);
+        const nx = Math.cos(vVal) * Math.cos(uVal);
+        const ny = Math.sin(vVal);
+        const nz = Math.cos(vVal) * Math.sin(uVal);
+        points.push({ x, y, z, nx, ny, nz, s: sVal });
+      }
+
+      pushPoint(u, v, 0);
+
+      for (let i = 0; i <= steps; i++) {
+        const h = i === steps ? rem : ds;
+        if (h <= 1e-7) break;
+
+        const [du1, dv1, dw1] = deriv(v, w);
+        const [du2, dv2, dw2] = deriv(v + 0.5 * h * dv1, w + 0.5 * h * dw1);
+        const [du3, dv3, dw3] = deriv(v + 0.5 * h * dv2, w + 0.5 * h * dw2);
+        const [du4, dv4, dw4] = deriv(v + h * dv3, w + h * dw3);
+
+        u += (h / 6) * (du1 + 2 * du2 + 2 * du3 + du4);
+        v += (h / 6) * (dv1 + 2 * dv2 + 2 * dv3 + dv4);
+        w += (h / 6) * (dw1 + 2 * dw2 + 2 * dw3 + dw4);
+
+        const sNow = i === steps ? length : (i + 1) * ds;
+        if (i % 2 === 0 || i === steps) {
+          pushPoint(u, v, sNow);
+        }
+      }
+
+      return points;
+    }
+
+    // 統一的 3D 旋轉變換：+x 朝右、+y 朝上、+z 朝向螢幕前方（觀察者）
+    function rotate3D(x, y, z) {
+      const cy = Math.cos(state.yaw);
+      const sy = Math.sin(state.yaw);
+      const cp = Math.cos(state.pitch);
+      const sp = Math.sin(state.pitch);
+
+      // 繞垂直 Y 軸旋轉：yaw 增加時，前側 (+z) 向右 (+x) 移動
+      const x1 = x * cy + z * sy;
+      const z1 = -x * sy + z * cy;
+      const y1 = y;
+
+      // 繞水平 X 軸俯仰：pitch 增加時，前側 (+z) 向下 (-y) 移動，頂部 (+y) 向前 (+z) 傾斜
+      const y2 = y1 * cp - z1 * sp;
+      const z2 = y1 * sp + z1 * cp;
+      const x2 = x1;
+
+      return { x: x2, y: y2, z: z2 };
+    }
+
+    function projectPoint(x, y, z, width, height) {
+      const rot = rotate3D(x, y, z);
+      const camDist = 14.0;
+      const baseScale = Math.min(width, height) * 0.145 * state.zoom;
+      const perspective = camDist / Math.max(1.5, camDist - rot.z);
+
+      return {
+        sx: width * 0.5 + state.panX + rot.x * baseScale * perspective,
+        sy: height * 0.5 + state.panY - rot.y * baseScale * perspective,
+        x2: rot.x,
+        y2: rot.y,
+        z2: rot.z,
+        camDist
+      };
+    }
+
+    function isFrontFacing(proj, nx, ny, nz) {
+      const nRot = rotate3D(nx, ny, nz);
+      const vx = -proj.x2;
+      const vy = -proj.y2;
+      const vz = proj.camDist - proj.z2;
+      return nRot.x * vx + nRot.y * vy + nRot.z * vz > 0;
+    }
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = wrap.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function render(dt) {
+      if (state.playing) {
+        state.L += dt * 6.0;
+        if (state.L >= 80) {
+          state.L = 80;
+          state.playing = false;
+          els.togglePlay.textContent = "播放生長動畫";
+        }
+        els.arcLen.value = state.L;
+        els.arcLenNum.value = state.L.toFixed(1);
+      }
+
+      const width = wrap.clientWidth;
+      const height = wrap.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+
+      const { R, r, alphaDeg, L, showGrid, gradientColor } = state;
+
+      // 0. 繪製底部水平參考輔助環，提供空間方位參照
+      ctx.save();
+      ctx.beginPath();
+      const baseRingSteps = 64;
+      const baseRingR = R + r * 0.6;
+      const baseRingY = -r - 0.55;
+      for (let i = 0; i <= baseRingSteps; i++) {
+        const ang = (i / baseRingSteps) * Math.PI * 2;
+        const bp = projectPoint(baseRingR * Math.cos(ang), baseRingY, baseRingR * Math.sin(ang), width, height);
+        if (i === 0) ctx.moveTo(bp.sx, bp.sy);
+        else ctx.lineTo(bp.sx, bp.sy);
+      }
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      // 1. 建立甜甜圈網格頂點
+      const Nu = 72;
+      const Nv = 36;
+      const grid = [];
+
+      for (let i = 0; i <= Nu; i++) {
+        const u = (i / Nu) * Math.PI * 2;
+        const cosU = Math.cos(u);
+        const sinU = Math.sin(u);
+        const row = [];
+        for (let j = 0; j <= Nv; j++) {
+          const v = (j / Nv) * Math.PI * 2;
+          const cosV = Math.cos(v);
+          const sinV = Math.sin(v);
+          const rho = R + r * cosV;
+          const x = rho * cosU;
+          const y = r * sinV;
+          const z = rho * sinU;
+          const p = projectPoint(x, y, z, width, height);
+          p.nx = cosV * cosU;
+          p.ny = sinV;
+          p.nz = cosV * sinU;
+          row.push(p);
+        }
+        grid.push(row);
+      }
+
+      // 2. 建立統一深度排序清單（曲面面片 + 基準緯線 + 測地線段）
+      const drawList = [];
+
+      for (let i = 0; i < Nu; i++) {
+        for (let j = 0; j < Nv; j++) {
+          const p00 = grid[i][j];
+          const p10 = grid[i + 1][j];
+          const p11 = grid[i + 1][j + 1];
+          const p01 = grid[i][j + 1];
+          const avgZ = (p00.z2 + p10.z2 + p11.z2 + p01.z2) * 0.25;
+
+          const nx = (p00.nx + p10.nx + p11.nx + p01.nx) * 0.25;
+          const ny = (p00.ny + p10.ny + p11.ny + p01.ny) * 0.25;
+          const nz = (p00.nz + p10.nz + p11.nz + p01.nz) * 0.25;
+          const nRot = rotate3D(nx, ny, nz);
+
+          const light = Math.max(0, nRot.x * 0.45 + nRot.y * 0.65 + nRot.z * 0.61);
+          drawList.push({ type: "quad", z: avgZ, p00, p10, p11, p01, light, i, j });
+        }
+      }
+
+      // 最外圈緯線基準圓線段
+      for (let i = 0; i < Nu; i++) {
+        const a = grid[i][0];
+        const b = grid[i + 1][0];
+        const segZ = (a.z2 + b.z2) * 0.5 + 0.02;
+        drawList.push({ type: "ref", z: segZ, a, b });
+      }
+
+      // 測地線段
+      const geoPts = computeGeodesic(R, r, alphaDeg, L).map((pt) => {
+        const proj = projectPoint(pt.x, pt.y, pt.z, width, height);
+        const front = isFrontFacing(proj, pt.nx, pt.ny, pt.nz);
+        return { ...pt, ...proj, front };
+      });
+
+      const totalS = Math.max(0.001, L);
+      for (let k = 1; k < geoPts.length; k++) {
+        const a = geoPts[k - 1];
+        const b = geoPts[k];
+        const isFront = a.front && b.front;
+        const segZ = (a.z2 + b.z2) * 0.5 + (isFront ? 0.035 : -0.01);
+        drawList.push({
+          type: "geo",
+          z: segZ,
+          a,
+          b,
+          isFront,
+          t: b.s / totalS
+        });
+      }
+
+      // 由遠到近排序，確保被前側管壁遮擋的遠端線段能正確被曲面覆蓋
+      drawList.sort((itemA, itemB) => itemA.z - itemB.z);
+
+      for (const item of drawList) {
+        if (item.type === "quad") {
+          const { p00, p10, p11, p01, light, i, j } = item;
+          ctx.beginPath();
+          ctx.moveTo(p00.sx, p00.sy);
+          ctx.lineTo(p10.sx, p10.sy);
+          ctx.lineTo(p11.sx, p11.sy);
+          ctx.lineTo(p01.sx, p01.sy);
+          ctx.closePath();
+
+          const rCol = Math.round(30 + light * 45);
+          const gCol = Math.round(45 + light * 75);
+          const bCol = Math.round(72 + light * 115);
+          ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, 0.72)`;
+          ctx.fill();
+
+          if (showGrid && (i % 4 === 0 || j % 4 === 0)) {
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+          }
+        } else if (item.type === "ref") {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
+          ctx.beginPath();
+          ctx.moveTo(item.a.sx, item.a.sy);
+          ctx.lineTo(item.b.sx, item.b.sy);
+          ctx.stroke();
+          ctx.restore();
+        } else if (item.type === "geo") {
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(item.a.sx, item.a.sy);
+          ctx.lineTo(item.b.sx, item.b.sy);
+
+          if (item.isFront) {
+            ctx.lineWidth = 3.2;
+            if (gradientColor) {
+              const hue = 36 + item.t * 165;
+              ctx.strokeStyle = `hsl(${hue}, 95%, 58%)`;
+            } else {
+              ctx.strokeStyle = "#38bdf8";
+            }
+          } else {
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 3. 繪製固定起點與終點標記
+      const startPt = projectPoint(R + r, 0, 0, width, height);
+      const startFront = isFrontFacing(startPt, 1, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = startFront ? 1.0 : 0.45;
+      ctx.beginPath();
+      ctx.arc(startPt.sx, startPt.sy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#fb7185";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.font = "600 12px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillStyle = "#fda4af";
+      ctx.fillText("起點 (最外圈)", startPt.sx + 10, startPt.sy + 4);
+      ctx.restore();
+
+      if (geoPts.length > 1) {
+        const endPt = geoPts[geoPts.length - 1];
+        ctx.save();
+        ctx.globalAlpha = endPt.front ? 1.0 : 0.45;
+        ctx.beginPath();
+        ctx.arc(endPt.sx, endPt.sy, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#34d399";
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      render(dt);
+      requestAnimationFrame(loop);
+    }
+
+    syncInputs();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
